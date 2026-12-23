@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Air Companion</title>
+  <meta name="description" content="Connect your Smart Air Companion Pico over USB for live air readings and AI asthma-risk warnings, and keep your emergency contact up to date.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M7 13h12a3 3 0 1 0-3-3M7 18h16a3 3 0 1 1-3 3' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="#monitor">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 10h9a2.5 2.5 0 1 0-2.5-2.5M4 14h12a2.5 2.5 0 1 1-2.5 2.5"/></svg>
+        </span>
+        <span>Smart Air <span class="brand-sub">Companion</span></span>
+      </a>
+      <nav class="nav-links" id="navLinks" aria-label="Main">
+        <a href="#monitor" data-page="monitor">Monitor</a>
+        <a href="#readings" data-page="readings">Readings</a>
+        <a href="#profile" data-page="profile" data-auth>Profile</a>
+        <a href="#alerts" data-page="alerts" data-auth>Alerts</a>
+        <a href="#help" data-page="help">Help</a>
+      </nav>
+      <div class="nav-user" id="navUser" hidden>
+        <span class="muted small" id="navEmail"></span>
+        <button class="btn btn-ghost btn-sm" id="signOutBtn">Sign out</button>
+      </div>
+      <a class="btn btn-primary btn-sm nav-signin" id="navSignin" href="#signin">Sign in</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="loading" id="loading">Loading…</div>
+
+    <!-- ======================================================= sign in / up -->
+    <section class="page auth-page" id="page-auth" hidden>
+      <div class="auth-intro">
+        <h1>Breathe easier, together.</h1>
+        <p class="muted">Your Smart Air Companion account keeps your health profile and emergency contact. If your monitor
+          reads <strong>dangerous air for 5 minutes</strong>, your contact gets an email with your estimated location.</p>
+        <ul class="ticks">
+          <li>Works with the Smart Air Companion monitor on your computer</li>
+          <li>You decide who is contacted, and can turn alerts off at any time</li>
+          <li>Only you can see your data</li>
+        </ul>
+        <p><a class="btn btn-ghost" href="#monitor">Open the live monitor without an account</a></p>
+      </div>
+      <div class="card auth-card">
+        <div class="tabs" role="tablist">
+          <button role="tab" class="tab active" data-tab="signin" id="tabSignin">Sign in</button>
+          <button role="tab" class="tab" data-tab="signup" id="tabSignup">Create account</button>
+        </div>
+
+        <form id="signinForm" class="form" novalidate>
+          <label>Email<input type="email" name="email" autocomplete="email" required></label>
+          <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+          <button class="btn btn-primary" type="submit">Sign in</button>
+          <button class="btn-link" type="button" id="forgotBtn">Forgot your password?</button>
+        </form>
+
+        <form id="signupForm" class="form" novalidate hidden>
+          <label>Full name<input type="text" name="full_name" autocomplete="name" maxlength="120" required></label>
+          <label>Email<input type="email" name="email" autocomplete="email" required></label>
+          <label>Password <span class="hint">at least 8 characters</span>
+            <input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+          <button class="btn btn-primary" type="submit">Create account</button>
+        </form>
+
+        <form id="resetForm" class="form" novalidate hidden>
+          <p class="muted small">Enter your email and we'll send you a link to choose a new password.</p>
+          <label>Email<input type="email" name="email" autocomplete="email" required></label>
+          <button class="btn btn-primary" type="submit">Send reset link</button>
+          <button class="btn-link" type="button" id="backToSignin">Back to sign in</button>
+        </form>
+
+        <form id="newPasswordForm" class="form" novalidate hidden>
+          <p class="muted small">Choose a new password for your account.</p>
+          <label>New password <span class="hint">at least 8 characters</span>
+            <input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+          <button class="btn btn-primary" type="submit">Save new password</button>
+        </form>
+
+        <p class="form-msg" id="authMsg" role="status"></p>
+      </div>
+    </section>
+
+    <!-- ======================================================= live monitor -->
+    <section class="page monitor-page" id="page-monitor" hidden>
+      <div class="notice-box" id="serialUnsupported" hidden>
+        <strong>This browser cannot use a USB cable to the Pico.</strong> Use <strong>Wi-Fi</strong> instead (needs a
+        Pico W or Pico 2 W and an account), or open this page in <strong>Google Chrome</strong> or
+        <strong>Microsoft Edge</strong> on a computer for USB.
+      </div>
+      <div class="top-grid">
+        <div class="card connect-card">
+          <div class="card-head">
+            <h2>Raspberry Pi Pico</h2>
+            <span class="pill" id="connPill">Disconnected</span>
+          </div>
+          <div class="tabs mode-tabs" role="tablist">
+            <button class="tab active" type="button" id="modeUsb" role="tab">USB cable</button>
+            <button class="tab" type="button" id="modeWifi" role="tab">Wi-Fi</button>
+          </div>
+          <div id="usbHelp">
+            <p class="muted small">Plug the Pico into this computer with a USB data cable, press <strong>Connect</strong>
+              and pick it in the browser's list (it is called <em>Board CDC</em> or <em>Pico</em>).</p>
+          </div>
+          <div id="wifiHelp" hidden>
+            <div id="wifiSignedOut">
+              <p class="muted small">A <strong>Pico W</strong> or <strong>Pico 2 W</strong> can send its readings over
+                Wi-Fi, so you can watch it from any computer or phone. Wi-Fi devices belong to your account.</p>
+              <a class="btn btn-primary btn-sm" href="#signin">Sign in to use Wi-Fi</a>
+            </div>
+            <div id="wifiSignedIn" hidden>
+              <label class="device-pick">Device
+                <select id="wifiDevice"><option value="">Loading…</option></select></label>
+              <button class="btn-link" type="button" id="wifiManageBtn">Add or remove Wi-Fi Picos</button>
+            </div>
+          </div>
+          <button class="btn btn-primary" id="connectBtn">Connect</button>
+          <button class="btn btn-ghost" id="demoBtn" hidden>Use the simulated Pico</button>
+          <p class="conn-message" id="connMessage">Plug the Pico into a USB port, then press Connect.</p>
+          <dl class="conn-facts">
+            <div><dt>Station</dt><dd id="factStation">–</dd></div>
+            <div><dt>Last reading</dt><dd id="factLast">–</dd></div>
+          </dl>
+        </div>
+
+        <div class="card ai-card" id="aiCard" data-risk="NONE">
+          <div class="card-head">
+            <h2>
+              <svg class="ai-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+              AI Analysis &amp; Warnings
+            </h2>
+            <span class="muted small" id="aiUpdated"></span>
+          </div>
+          <div class="ai-body">
+            <div class="risk-badge" id="riskBadge">
+              <span class="risk-level" id="riskLevel">–</span>
+              <span class="risk-caption">risk level</span>
+            </div>
+            <div class="ai-text">
+              <h3 id="aiHeadline">Waiting for sensor data</h3>
+              <p class="muted" id="aiIntro">Connect the Pico to start the live analysis of temperature, humidity, air quality and dust.</p>
+              <ul class="factor-list" id="factorList"></ul>
+              <div class="advice" id="adviceBox" hidden>
+                <h4>What to do</h4>
+                <ul id="adviceList"></ul>
+              </div>
+              <ul class="issue-list" id="issueList"></ul>
+              <p class="cloud-note" id="cloudNote" hidden></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card wifi-setup" id="wifiSetup" hidden>
+        <div class="card-head">
+          <h2>Wi-Fi Picos</h2>
+          <button class="btn btn-ghost btn-sm" type="button" id="wifiSetupClose">Close</button>
+        </div>
+        <ul class="device-list" id="deviceList"></ul>
+        <form class="form" id="addDeviceForm" autocomplete="off">
+          <h3>Add a Wi-Fi Pico</h3>
+          <p class="muted small">This makes a settings file for your Pico W. The Wi-Fi password only goes into that
+            file; it is not sent to Smart Air Companion.</p>
+          <label>Device name<input name="name" maxlength="60" required placeholder="e.g. Bedroom"></label>
+          <div class="row">
+            <label>Wi-Fi name (SSID) <span class="hint">2.4 GHz network</span><input name="ssid" maxlength="32" required></label>
+            <label>Wi-Fi password<input name="wifipass" type="password" maxlength="63" autocomplete="new-password"></label>
+          </div>
+          <div class="btn-row"><button class="btn btn-primary btn-sm" type="submit" id="addDeviceBtn">Create settings file</button></div>
+          <p class="form-msg" id="deviceMsg" role="status"></p>
+        </form>
+        <div class="device-done" id="deviceDone" hidden>
+          <h3>Settings file ready</h3>
+          <p class="small"><code>wifi_settings.py</code> was downloaded. It holds this device's secret key, which is
+            shown only once. If you lose the file, remove the device and add it again.</p>
+          <a class="btn btn-ghost btn-sm" id="deviceDownload" download="wifi_settings.py">Download again</a>
+          <ol class="small steps">
+            <li>Put <code>wifi_settings.py</code> in the project's <code>pico</code> folder (next to <code>main.py</code>).</li>
+            <li>Plug the Pico W into a computer and run <code>setup_pico.bat</code> (or copy the file to the Pico with Thonny).</li>
+            <li>Power the Pico W from any USB charger. Within a minute it shows up here: choose it under <strong>Device</strong> and press <strong>Connect</strong>.</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="chart-grid" id="chartGrid"></div>
+
+      <div class="card alert-card">
+        <h2>Emergency email</h2>
+        <div id="alertSignedOut">
+          <p class="muted small">Sign in to have your emergency contact emailed, with your readings and estimated
+            location, if the air stays at <strong>Danger</strong> for 5 minutes. The monitor works without an account.</p>
+          <a class="btn btn-primary btn-sm" href="#signin">Sign in or create an account</a>
+        </div>
+        <div id="alertSignedIn" hidden>
+          <dl class="kv">
+            <dt>Emergency contact</dt><dd id="alertContact">–</dd>
+            <dt>Danger emails</dt><dd id="alertState">–</dd>
+            <dt>Location</dt><dd id="alertLocation">–</dd>
+            <dt>Last alert</dt><dd id="alertLast">None yet</dd>
+          </dl>
+          <div class="btn-row">
+            <button class="btn btn-primary btn-sm" id="shareLocBtn" type="button">Share my location</button>
+            <button class="btn btn-ghost btn-sm" id="testAlertBtn" type="button">Send test alert</button>
+            <a class="btn btn-ghost btn-sm" href="#profile">Edit contact</a>
+          </div>
+          <p class="form-msg" id="alertMsg" role="status"></p>
+          <p class="muted small">Keep this tab open while you are monitoring: the readings, the AI analysis and the
+            emergency email all run in this page.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================= profile -->
+    <section class="page" id="page-profile" hidden>
+      <div class="page-head">
+        <h1>Your profile</h1>
+        <p class="muted">Kept private to you. Your emergency contact only receives an email when an alert is sent.</p>
+      </div>
+      <div class="status-strip" id="alertStatus"></div>
+      <form id="profileForm" class="profile-grid" novalidate>
+        <div class="card">
+          <h2>Personal information</h2>
+          <div class="form">
+            <label>Full name<input name="full_name" maxlength="120" autocomplete="name"></label>
+            <label>Account email <span class="hint">used to sign in</span><input id="accountEmail" disabled></label>
+            <div class="row">
+              <label>Date of birth<input name="date_of_birth" type="date"></label>
+              <label>Phone / WhatsApp <span class="hint">with country code</span>
+                <input name="phone" type="tel" placeholder="+201001234567" autocomplete="tel"></label>
+            </div>
+            <label>City / area<input name="city" maxlength="120" placeholder="e.g. Cairo, Nasr City" autocomplete="address-level2"></label>
+            <label>Asthma notes <span class="hint">medication, triggers, action plan</span>
+              <textarea name="asthma_notes" rows="4" maxlength="2000" placeholder="e.g. Reliever: salbutamol inhaler. Triggers: dust, cold air."></textarea></label>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Emergency contact</h2>
+          <div class="form">
+            <label>Contact name<input name="emergency_name" maxlength="120" placeholder="e.g. Mona (mother)"></label>
+            <label>Contact email <span class="hint">receives the danger alert</span>
+              <input name="emergency_email" type="email" placeholder="contact@example.com"></label>
+            <label>Contact WhatsApp <span class="hint">with country code</span>
+              <input name="emergency_whatsapp" type="tel" placeholder="+201001234567"></label>
+            <label class="switch">
+              <input type="checkbox" name="alerts_enabled">
+              <span>Email my contact if the air stays dangerous for 5 minutes</span>
+            </label>
+            <a class="btn btn-ghost btn-sm" id="waTest" target="_blank" rel="noopener" hidden>Open WhatsApp chat with contact</a>
+          </div>
+        </div>
+        <div class="form-actions">
+          <p class="form-msg" id="profileMsg" role="status"></p>
+          <button class="btn btn-primary" type="submit" id="saveBtn">Save changes</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ======================================================= alerts -->
+    <section class="page" id="page-alerts" hidden>
+      <div class="page-head">
+        <h1>Alert history</h1>
+        <p class="muted">Every emergency email your monitor sent, newest first.</p>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Time</th><th>Result</th><th>Sent to</th><th>Danger since</th><th>Readings</th><th>Location</th></tr></thead>
+            <tbody id="alertsBody"><tr><td colspan="6" class="muted center">No alerts yet.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================= readings & logs -->
+    <section class="page" id="page-readings" hidden>
+      <div class="page-head">
+        <h1>Readings &amp; logs</h1>
+        <p class="muted">Every reading with its AI risk level, and what happened while you were monitoring.
+          Download it all as an Excel workbook.</p>
+      </div>
+      <div class="card rd-toolbar">
+        <label class="device-pick">Readings from
+          <select id="rdSource"></select></label>
+        <div class="rd-actions">
+          <button class="btn btn-primary" type="button" id="rdDownload">Download Excel (.xlsx)</button>
+        </div>
+        <p class="form-msg" id="rdMsg" role="status"></p>
+        <div class="rd-stats" id="rdStats"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Readings</h2>
+          <span class="muted small" id="rdCount"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="rd-table">
+            <thead><tr><th>Time</th><th>Source</th><th>Station</th><th>Temperature °C</th><th>Humidity %</th>
+              <th>Air quality (AQI)</th><th>Dust µg/m³</th><th>Risk</th></tr></thead>
+            <tbody id="rdBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Event log</h2>
+          <span class="muted small">this browser tab: connections, risk changes, emails</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Time</th><th>Type</th><th>Details</th></tr></thead>
+            <tbody id="evBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================= help -->
+    <section class="page" id="page-help" hidden>
+      <div class="page-head">
+        <h1>Help</h1>
+      </div>
+      <div class="card help">
+        <h2>Use the monitor in this website</h2>
+        <ol class="steps">
+          <li><strong>Prepare the Pico (once).</strong> Install MicroPython and copy the four files from the
+            <code>pico</code> folder onto it, as described in the project README (Thonny or the desktop app's
+            <em>Set up Pico</em> button).</li>
+          <li><strong>Use Chrome or Edge on a computer.</strong> Plug the Pico in with a USB <em>data</em> cable.</li>
+          <li><strong>Connect.</strong> On <a href="#monitor">Monitor</a> press <em>Connect</em> and choose the Pico in the
+            browser's list. Next time it reconnects by itself when you open the page.</li>
+          <li><strong>Watch.</strong> The four graphs update every 3 seconds and the AI panel explains the asthma-trigger
+            risk. The Pico's LED and buzzer follow the same risk level. Keep the tab open.</li>
+          <li><strong>Emergency email (optional).</strong> Sign in, add an emergency contact on your Profile, press
+            <em>Share my location</em> and <em>Send test alert</em> once.</li>
+        </ol>
+        <h2>Risk levels</h2>
+        <ul class="plain">
+          <li><strong class="t-safe">Safe</strong>: conditions are unlikely to trigger asthma.</li>
+          <li><strong class="t-warning">Warning</strong>: possible triggers. Sensitive people should take care.</li>
+          <li><strong class="t-danger">Danger</strong>: high risk. Avoid the area and follow your asthma action plan.
+            If it lasts 5 minutes, your emergency contact is emailed (at most once every 30 minutes).</li>
+        </ul>
+        <h2>Troubleshooting</h2>
+        <ul class="plain">
+          <li><strong>The Pico is not in the browser's list:</strong> try another cable or USB port; charge-only cables do not carry data.</li>
+          <li><strong>"The port is in use":</strong> close Thonny, the desktop dashboard or another tab with this page.</li>
+          <li><strong>Connected but no readings:</strong> the Pico's files are missing or have an error. Open the Pico in Thonny to see the message.</li>
+          <li><strong>Air quality missing for the first 30 seconds:</strong> normal, the gas sensor is warming up.</li>
+        </ul>
+        <h2>Desktop app</h2>
+        <p class="muted">The same monitor also runs as a desktop app (<code>start.bat</code> / <code>./start.sh</code>,
+          see the README). Sign in on its <em>Account</em> tab to use your emergency contact from there.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>Smart Air Companion</span>
+      <span class="muted">Screening aid only, not a medical device. Always follow your doctor's asthma action plan. In an emergency call your local emergency number.</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="/config.js"></script>
+  <script src="/charts.js"></script>
+  <script type="module" src="/portal.js"></script>
+</body>
+</html>
